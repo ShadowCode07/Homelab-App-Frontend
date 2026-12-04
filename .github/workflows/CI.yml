@@ -75,29 +75,39 @@ jobs:
             -Dsonar.organization=shadowcode
             -Dsonar.projectKey=ShadowCode07_Homelab-App-Frontend
 
-  publish:
-    name: Publish
+  deliver:
+    name: Deliver Docker image
     runs-on: ubuntu-latest
-    needs: lint
+    needs: [lint, sonar]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
         with:
-          node-version: "24"
-          cache: "npm"
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build for production
-        run: npm run build
-
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+      - name: Generate image tags
+        id: meta
+        uses: docker/metadata-action@v5
         with:
-          name: frontend-dist
-          path: dist/
+          images: ghcr.io/shadowcode07/homelab-app-frontend
+          tags: |
+            type=sha
+            type=raw,value=latest
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
